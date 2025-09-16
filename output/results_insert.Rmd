@@ -1,0 +1,70 @@
+---
+title: "Prostate Cancer Follow-Up — Canonical Pairs Summary"
+output:
+  html_document:
+    toc: false
+    theme: flatly
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(dplyr)
+library(readr)
+library(tidyr)
+library(knitr)
+fmt <- function(x, d=2) formatC(x, format = 'f', digits = d)
+```
+
+## Scope (1 paragraph)
+
+- E&M-only encounters, prostate-cancer–coded (any of 12 diagnosis fields), post-treatment, non-interim.
+- Canonical pairs only: RP→Urology and Radiation→Oncology; RP+EBRT shown separately as context if needed.
+- Time framing: Year 1 (coverage, medians), Years 2–5 and 6–10 (person-year rates with 95% CIs).
+
+```{r load-data}
+cov_y1  <- read_csv("coverage_year1.csv", show_col_types = FALSE)
+med_y1  <- read_csv("medians_year1.csv", show_col_types = FALSE)
+can_cov <- read_csv("canonical_year1_coverage.csv", show_col_types = FALSE)
+can_med <- read_csv("canonical_year1_medians.csv", show_col_types = FALSE)
+can25   <- read_csv("canonical_rates_years2_5.csv", show_col_types = FALSE)
+can610  <- read_csv("canonical_rates_years6_10.csv", show_col_types = FALSE)
+
+# Build compact comparison table (two columns: canonical pairs)
+tab <- can_cov %>%
+  rename(y1_coverage = coverage) %>%
+  left_join(can_med %>% rename(y1_median = median_visits, y1_iqr = iqr_visits), by = "pair_label") %>%
+  left_join(can25  %>% rename(rate_2_5 = rate, ci_2_5 = ci), by = "pair_label") %>%
+  left_join(can610 %>% rename(rate_6_10 = rate, ci_6_10 = ci), by = "pair_label") %>%
+  mutate(
+    y1 = paste0(fmt(y1_median,0), " (IQR ", fmt(y1_iqr,0), ")"),
+    r25 = paste0(fmt(rate_2_5), " (", fmt(pmax(rate_2_5 - ci_2_5, 0)), "–", fmt(rate_2_5 + ci_2_5), ")"),
+    r610= paste0(fmt(rate_6_10), " (", fmt(pmax(rate_6_10 - ci_6_10, 0)), "–", fmt(rate_6_10 + ci_6_10), ")")
+  ) %>%
+  select(`Canonical Pair` = pair_label,
+         `Year 1 Coverage (%)` = y1_coverage,
+         `Year 1 Median Visits` = y1,
+         `Years 2–5 Rate (95% CI)` = r25,
+         `Years 6–10 Rate (95% CI)` = r610)
+```
+
+## Canonical Pairs at a Glance
+
+```{r table}
+kable(tab, align = c('l','r','r','r','r'), caption = 'RP→Urology and Radiation→Oncology: coverage, medians, and rates with 95% CIs')
+```
+
+## Visuals (drop-in)
+
+The first plot conveys who sees whom in Year 1. The second highlights late-window follow-up rates (Years 6–10).
+
+```{r figs, fig.width=7, fig.height=5}
+knitr::include_graphics("canonical_year1_coverage.png")
+```
+
+```{r figs2, fig.width=7, fig.height=5}
+knitr::include_graphics("canonical_rates_6_10.png")
+```
+
+*Notes*: Professional claims only; E&M-only; prostate-cancer–coded; post-treatment, non-interim encounters. CIs are Poisson approximations.
+
